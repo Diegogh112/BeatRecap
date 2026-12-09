@@ -74,6 +74,7 @@ function saveSession() {
     images:       state.images.map(({ dataUrl, name, isVideo, videoSeek }) =>
                     ({ dataUrl, name: name || "img.jpg", isVideo: !!isVideo, videoSeek: videoSeek || 0, hasVideoFile: false })),
     introStyle:   $("intro-style").value,
+    monthMode:    $("month-mode") ? $("month-mode").value : "auto",
     tiltAngle:    state.tiltAngle,
     title:        $("title-input").value,
     subtitle:     $("subtitle-input").value,
@@ -159,6 +160,7 @@ async function restoreSession() {
   $("drop-val").value           = state.drop.toFixed(3);
   $("n-select").value           = String(state.n);
   $("intro-style").value        = saved.introStyle  ?? "text";
+  if ($("month-mode")) $("month-mode").value = saved.monthMode ?? "auto";
   $("title-input").value        = saved.title       ?? "2025 RECAP";
   $("subtitle-input").value     = saved.subtitle    ?? "";
   $("color-input").value        = saved.textColor   ?? "#FFFFFF";
@@ -1005,6 +1007,7 @@ async function buildFormData() {
   fd.append("crop_offsets",  JSON.stringify(cropOffsetsByRenderIdx));
   fd.append("month_labels",  JSON.stringify(state.monthLabels || {}));
   fd.append("tilt_angle",    String(state.tiltAngle || 0));
+  fd.append("month_mode",    $("month-mode") ? $("month-mode").value : "auto");
   return fd;
 }
 

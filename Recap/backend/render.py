@@ -190,6 +190,94 @@ def _carousel_frame(base, intervals, i, t, transition):
 
 
 # ---------------------------------------------------------------------------
+# Meses
+# ---------------------------------------------------------------------------
+
+MONTH_NAMES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio",
+               "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"]
+
+MONTH_SHOW_MAX = 1.1    # s que se ve el mes grande (como máximo)
+MONTH_FADE_IN  = 0.18
+MONTH_FADE_OUT = 0.22
+
+
+def build_month_runs(intervals, order, labels, mode="auto"):
+    """Devuelve una lista de tramos (inicio, fin, "Mes").
+
+    - "equal":  reparte los 12 meses de forma equitativa entre las imágenes
+                del carrusel (cada mes empieza justo en un cambio de imagen).
+    - "manual": usa la asignación del Paso 3 ({índice_de_imagen: "Mes"}).
+    - "auto":   "manual" si hay asignación, si no, sin meses.
+    - "off":    sin meses.
+
+    Imágenes consecutivas con el mismo mes forman UN solo tramo, así el nombre
+    aparece una única vez al empezar el mes (no en cada foto).
+    """
+    labels = labels or {}
+    if mode == "auto":
+        mode = "manual" if any(labels.values()) else "off"
+    if mode == "off" or not intervals:
+        return []
+
+    num = len(intervals)
+    per_interval = []
+    for i in range(num):
+        if mode == "equal":
+            per_interval.append(MONTH_NAMES[min(11, (i * 12) // num)])
+        else:
+            img_idx = order[i % len(order)] if order else i
+            per_interval.append(labels.get(str(img_idx), "") or "")
+
+    runs = []
+    for i, lab in enumerate(per_interval):
+        s, e = intervals[i]
+        if runs and runs[-1][2] == lab and abs(runs[-1][1] - s) < 1e-6:
+            runs[-1] = (runs[-1][0], e, lab)
+        else:
+            runs.append((s, e, lab))
+    return [r for r in runs if r[2]]
+
+
+def _year_from_title(title):
+    for tok in (title or "").split():
+        if tok.isdigit() and len(tok) == 4:
+            return tok
+    return ""
+
+
+def _apply_month(frame, runs, run_starts, t, font, text_color, year_tag):
+    k = bisect_right(run_starts, t) - 1
+    if k < 0:
+        return frame
+    start, end, label = runs[k]
+    if not (start <= t < end + 1e-6):
+        return frame
+    local = t - start
+    dur   = end - start
+    show  = min(MONTH_SHOW_MAX, max(0.45, dur * 0.85))
+
+    big = 0.0
+    if local < show:
+        fin  = min(1.0, local / MONTH_FADE_IN)
+        fout = min(1.0, max(0.0, (show - local) / MONTH_FADE_OUT))
+        big  = fin * fout
+        e    = 1 - (1 - fin) ** 3                 # ease-out
+        scale = 1.10 - 0.10 * e
+        if fout < 1.0:
+            scale *= 0.97 + 0.03 * fout
+        frame = frames.draw_month_label(frame, label, font_name=font,
+                                        color_hex=text_color, fade=big, scale=scale)
+
+    # Etiqueta pequeña durante el resto del mes (aparece cuando sale la grande)
+    tag_alpha = 1.0 - big
+    if local < show:
+        tag_alpha *= min(1.0, local / show)  # no aparece encima de la entrada
+    tag = f"{year_tag}  |  {label.upper()}" if year_tag else label.upper()
+    return frames.draw_month_tag(frame, tag, font_name=font,
+                                 color_hex=text_color, fade=tag_alpha * 0.95)
+
+
+# ---------------------------------------------------------------------------
 # run_render
 # ---------------------------------------------------------------------------
 
@@ -211,8 +299,9 @@ def run_render(
     resolution: str,
     preview: bool = False,
     crop_offsets: dict = None,    # {str(carousel_index): [cx, cy]}
-    month_labels: dict = None,    # {str(carousel_index): "Enero"}
+    month_labels: dict = None,    # {str(índice_de_imagen): "Enero"}
     tilt_angle: float = 0.0,      # grados de inclinación alternada por imagen
+    month_mode: str = "auto",     # "auto" | "manual" | "equal" | "off"
 ):
     """Ejecuta el render en un hilo. Actualiza RENDERS[render_id]."""
     try:
@@ -246,31 +335,16 @@ def run_render(
         # Cargar slots
         slots = []
         for ci, path in enumerate(ordered_files):
-            cx, cy    = _offsets.get(str(ci), [0.5, 0.5])
+            # El frontend guarda el encuadre por índice de imagen, no por posición
+            cx, cy    = _offsets.get(str(order[ci]), [0.5, 0.5])
             iv_sec    = (intervals[ci][1] - intervals[ci][0]) if ci < len(intervals) else avg_interval
             seek      = _parse_seek(path)
             slots.append(_load_slot(path, seek, iv_sec, w, h, fps, cx, cy))
 
-        # Pre-calcular etiquetas por tiempo (12 segmentos de [drop, duration])
-        # _labels viene del frontend como {str(img_index): "Mes"} pero
-        # lo convertimos a {segmento_0_11: "Mes"} por tiempo.
-        # Si hay etiquetas por imagen, las re-mapeamos a segmentos temporales.
-        _carousel_dur = max_duration - drop
-        _seg_dur      = _carousel_dur / 12.0 if _carousel_dur > 0 else 1.0
-        # Construir mapa seg→label: el mes del primer imagen que cae en ese segmento
-        _seg_labels = {}
-        if _labels:
-            for ci, label in _labels.items():
-                if not label:
-                    continue
-                ci_int = int(ci)
-                if ci_int < len(intervals):
-                    img_t    = intervals[ci_int][0]     # tiempo de inicio de esa imagen
-                    seg_idx  = min(11, int((img_t - drop) / _seg_dur)) if _seg_dur > 0 else 0
-                    if seg_idx not in _seg_labels:      # primer imagen de cada segmento
-                        _seg_labels[seg_idx] = label
-
-        _last_shown_seg: list = [-1]   # mutable para closure
+        # Etiquetas de mes por intervalo del carrusel → "tramos" de mes
+        month_runs = build_month_runs(intervals, order, _labels, month_mode)
+        run_starts = [r[0] for r in month_runs]
+        year_tag   = _year_from_title(title)
 
         # Estado para el efecto de pila (imagen anterior cuando hay tilt)
         _prev_frame: list = [None]   # mutable para captura en closure
@@ -321,8 +395,6 @@ def run_render(
                         base, label, font_name=font,
                         color_hex=text_color, fade=fade_in * fade_out,
                     )
-
-            # Actualizar frame previo solo al inicio del intervalo
             if local_t < 1.0 / fps:
                 _prev_frame[0] = base
 
@@ -343,6 +415,7 @@ def run_render(
             "subtitle":   subtitle,
             "text_color": text_color,
             "font":       font,
+            "duration":   drop,
             "w": w, "h": h,
         }
 
@@ -386,20 +459,9 @@ def run_render(
                 base    = get_slot_frame(i, local_t)
                 frame   = _carousel_frame(base, intervals, i, t, transition)
 
-                # Etiqueta de mes por segmento de tiempo
-                if _seg_labels and _carousel_dur > 0:
-                    seg_idx = min(11, int((t - drop) / _seg_dur))
-                    label   = _seg_labels.get(seg_idx, "")
-                    # Mostrar el label durante los primeros 0.5s del segmento
-                    seg_local = (t - drop) - seg_idx * _seg_dur
-                    label_dur = min(0.5, _seg_dur * 0.4)
-                    if label and seg_local < label_dur:
-                        fade_in  = min(1.0, seg_local / 0.08)
-                        fade_out = min(1.0, (label_dur - seg_local) / 0.1) if seg_local > label_dur - 0.12 else 1.0
-                        frame = frames.draw_month_label(
-                            frame, label, font_name=font,
-                            color_hex=text_color, fade=fade_in * fade_out,
-                        )
+                if month_runs:
+                    frame = _apply_month(frame, month_runs, run_starts, t,
+                                         font, text_color, year_tag)
 
             proc.stdin.write(frame.tobytes())
             if k % 15 == 0:
