@@ -75,8 +75,8 @@ function saveSession() {
                     ({ dataUrl, name: name || "img.jpg", isVideo: !!isVideo, videoSeek: videoSeek || 0, hasVideoFile: false })),
     introStyle:   $("intro-style").value,
     monthMode:    $("month-mode") ? $("month-mode").value : "auto",
+    photoFilter:  $("photo-filter") ? $("photo-filter").value : "none",
     tiltAngle:    state.tiltAngle,
-    title:        $("title-input").value,
     subtitle:     $("subtitle-input").value,
     textColor:    $("color-input").value,
     font:         $("font-select").value,
@@ -161,6 +161,7 @@ async function restoreSession() {
   $("n-select").value           = String(state.n);
   $("intro-style").value        = saved.introStyle  ?? "text";
   if ($("month-mode")) $("month-mode").value = saved.monthMode ?? "auto";
+  if ($("photo-filter")) $("photo-filter").value = saved.photoFilter ?? "none";
   $("title-input").value        = saved.title       ?? "2025 RECAP";
   $("subtitle-input").value     = saved.subtitle    ?? "";
   $("color-input").value        = saved.textColor   ?? "#FFFFFF";
@@ -424,7 +425,7 @@ $("clear-images-btn").addEventListener("click", () => {
 const VIDEO_EXTS = new Set(["mp4", "mov", "webm"]);
 function isVideoFile(name) { return VIDEO_EXTS.has((name || "").split(".").pop().toLowerCase()); }
 
-["intro-style","title-input","subtitle-input","color-input","font-select","transition-select","resolution-select"]
+["intro-style","title-input","subtitle-input","color-input","font-select","transition-select","resolution-select","month-mode","photo-filter"]
   .forEach((id) => { $(id).addEventListener("change", saveSession); $(id).addEventListener("input", saveSession); });
 
 // ── Tilt checkbox ───────────────────────────────────────────────────────────
@@ -1008,6 +1009,7 @@ async function buildFormData() {
   fd.append("month_labels",  JSON.stringify(state.monthLabels || {}));
   fd.append("tilt_angle",    String(state.tiltAngle || 0));
   fd.append("month_mode",    $("month-mode") ? $("month-mode").value : "auto");
+  fd.append("photo_filter",  $("photo-filter") ? $("photo-filter").value : "none");
   return fd;
 }
 

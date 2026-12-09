@@ -228,6 +228,16 @@ def build_month_runs(intervals, order, labels, mode="auto"):
             img_idx = order[i % len(order)] if order else i
             per_interval.append(labels.get(str(img_idx), "") or "")
 
+    # En modo manual: las imágenes sin mes heredan el mes anterior
+    # (el mes "continúa" hasta que se asigne otro explícitamente)
+    if mode == "manual":
+        last = ""
+        for i in range(len(per_interval)):
+            if per_interval[i]:
+                last = per_interval[i]
+            elif last:
+                per_interval[i] = last
+
     runs = []
     for i, lab in enumerate(per_interval):
         s, e = intervals[i]
@@ -246,35 +256,27 @@ def _year_from_title(title):
 
 
 def _apply_month(frame, runs, run_starts, t, font, text_color, year_tag):
+    """Aplica la etiqueta de mes al frame.
+
+    Solo el nombre grande, fijo durante todo el tramo.
+    Fade-in de 0.15s al inicio de cada mes, luego queda fijo.
+    Sin etiqueta pequeña, sin oscilación.
+    """
     k = bisect_right(run_starts, t) - 1
     if k < 0:
         return frame
     start, end, label = runs[k]
-    if not (start <= t < end + 1e-6):
+    if t > end + 1e-6:
         return frame
-    local = t - start
-    dur   = end - start
-    show  = min(MONTH_SHOW_MAX, max(0.45, dur * 0.85))
 
-    big = 0.0
-    if local < show:
-        fin  = min(1.0, local / MONTH_FADE_IN)
-        fout = min(1.0, max(0.0, (show - local) / MONTH_FADE_OUT))
-        big  = fin * fout
-        e    = 1 - (1 - fin) ** 3                 # ease-out
-        scale = 1.10 - 0.10 * e
-        if fout < 1.0:
-            scale *= 0.97 + 0.03 * fout
-        frame = frames.draw_month_label(frame, label, font_name=font,
-                                        color_hex=text_color, fade=big, scale=scale)
+    local    = t - start
+    fade_in  = min(1.0, local / 0.15)   # 0→1 en 0.15s, luego fijo en 1
 
-    # Etiqueta pequeña durante el resto del mes (aparece cuando sale la grande)
-    tag_alpha = 1.0 - big
-    if local < show:
-        tag_alpha *= min(1.0, local / show)  # no aparece encima de la entrada
-    tag = f"{year_tag}  |  {label.upper()}" if year_tag else label.upper()
-    return frames.draw_month_tag(frame, tag, font_name=font,
-                                 color_hex=text_color, fade=tag_alpha * 0.95)
+    return frames.draw_month_label(
+        frame, label,
+        font_name=font, color_hex=text_color,
+        fade=fade_in, scale=1.0,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -302,6 +304,7 @@ def run_render(
     month_labels: dict = None,    # {str(índice_de_imagen): "Enero"}
     tilt_angle: float = 0.0,      # grados de inclinación alternada por imagen
     month_mode: str = "auto",     # "auto" | "manual" | "equal" | "off"
+    photo_filter: str = "none",   # "none" | "warm"
 ):
     """Ejecuta el render en un hilo. Actualiza RENDERS[render_id]."""
     try:
@@ -453,6 +456,8 @@ def run_render(
             t = k / fps
             if t < drop and drop > 0:
                 frame = intro_gen(intro_cfg, t / drop)
+                if photo_filter == "warm":
+                    frame = frames.apply_warm_filter(frame, k)
             else:
                 i       = _interval_index(intervals, t)
                 local_t = max(0.0, t - intervals[i][0])
@@ -462,6 +467,10 @@ def run_render(
                 if month_runs:
                     frame = _apply_month(frame, month_runs, run_starts, t,
                                          font, text_color, year_tag)
+
+            # Filtro cálido (antes de escribir el frame)
+            if photo_filter == "warm":
+                frame = frames.apply_warm_filter(frame, k)
 
             proc.stdin.write(frame.tobytes())
             if k % 15 == 0:

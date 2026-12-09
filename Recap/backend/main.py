@@ -129,6 +129,7 @@ def _start_render(
     month_labels: dict = None,
     tilt_angle: float = 0.0,
     month_mode: str = "auto",
+    photo_filter: str = "none",
 ):
     """image_files: lista de (filename, bytes). Inicia el render en un hilo."""
     job = JOBS.get(job_id)
@@ -180,6 +181,7 @@ def _start_render(
             "month_labels": month_labels  or {},
             "tilt_angle":   tilt_angle    or 0.0,
             "month_mode":   month_mode if month_mode in ("auto", "manual", "equal", "off") else "auto",
+            "photo_filter": photo_filter if photo_filter in ("none", "warm") else "none",
         },
         daemon=True,
     )
@@ -198,6 +200,7 @@ async def _common_render_params(
     month_labels="{}",
     tilt_angle=0.0,
     month_mode="auto",
+    photo_filter="none",
 ):
     try:
         order_list        = json.loads(order)         if order         else []
@@ -218,6 +221,7 @@ async def _common_render_params(
         month_labels=month_labels_dict,
         tilt_angle=float(tilt_angle),
         month_mode=month_mode,
+        photo_filter=photo_filter,
     )
 
 
@@ -240,12 +244,13 @@ async def post_render(
     month_labels: str = Form("{}"),
     tilt_angle: float = Form(0.0),
     month_mode: str = Form("auto"),
+    photo_filter: str = Form("none"),
 ):
     return await _common_render_params(
         job_id, images, order, beats, drop, n, intro_style, title,
         subtitle, text_color, font, transition, resolution, preview=False,
         crop_offsets=crop_offsets, month_labels=month_labels, tilt_angle=tilt_angle,
-        month_mode=month_mode,
+        month_mode=month_mode, photo_filter=photo_filter,
     )
 
 
@@ -268,12 +273,13 @@ async def post_preview(
     month_labels: str = Form("{}"),
     tilt_angle: float = Form(0.0),
     month_mode: str = Form("auto"),
+    photo_filter: str = Form("none"),
 ):
     return await _common_render_params(
         job_id, images, order, beats, drop, n, intro_style, title,
         subtitle, text_color, font, transition, resolution, preview=True,
         crop_offsets=crop_offsets, month_labels=month_labels, tilt_angle=tilt_angle,
-        month_mode=month_mode,
+        month_mode=month_mode, photo_filter=photo_filter,
     )
 
 
