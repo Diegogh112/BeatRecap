@@ -28,6 +28,46 @@ JOBS: dict = {}
 config.TMP_DIR.mkdir(parents=True, exist_ok=True)
 
 
+def _persist_job(job_id: str) -> None:
+    """Guarda los metadatos del job en disco (job_dir/meta.json)."""
+    import json as _json
+    job = JOBS.get(job_id)
+    if not job:
+        return
+    meta_path = Path(job["audio_path"]).parent / "meta.json"
+    try:
+        with open(meta_path, "w") as f:
+            _json.dump({"job_id": job_id, **job}, f)
+    except Exception:
+        pass
+
+
+def _load_jobs_from_disk() -> None:
+    """Al arrancar, restaura los jobs guardados en tmp/ que aún tienen el audio."""
+    import json as _json
+    if not config.TMP_DIR.exists():
+        return
+    for meta_path in config.TMP_DIR.glob("*/meta.json"):
+        try:
+            with open(meta_path) as f:
+                data = _json.load(f)
+            job_id    = data.get("job_id")
+            audio_path = data.get("audio_path")
+            if not job_id or not audio_path or not Path(audio_path).exists():
+                continue
+            JOBS[job_id] = {
+                "audio_path": audio_path,
+                "bpm":        data.get("bpm", 0),
+                "beats":      data.get("beats", []),
+                "duration":   data.get("duration", 0),
+            }
+        except Exception:
+            pass
+
+
+_load_jobs_from_disk()
+
+
 # --- Audio ------------------------------------------------------------------
 
 @app.post("/audio")
@@ -53,6 +93,7 @@ async def post_audio(file: UploadFile = File(...)):
         "beats": result.beats,
         "duration": result.duration,
     }
+    _persist_job(job_id)
     return {
         "job_id": job_id,
         "bpm": result.bpm,

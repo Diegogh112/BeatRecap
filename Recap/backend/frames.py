@@ -301,16 +301,18 @@ def draw_month_tag(img, text, font_name=None, color_hex="#FFFFFF", fade=1.0):
 # ---------------------------------------------------------------------------
 
 def apply_tilt(img: Image.Image, angle_deg: float) -> Image.Image:
+    """Rota la imagen angle_deg grados y recorta al tamaño original centrado.
+    No escala la imagen — usa expand=True para que no se corten las esquinas
+    y luego recorta el centro al tamaño original. Sin zoom visible."""
     if abs(angle_deg) < 0.5:
         return img
     w, h = img.size
-    pad  = abs(angle_deg) / 45.0 * 0.18 + 0.04
-    sw   = int(w * (1 + pad))
-    sh   = int(h * (1 + pad))
-    enlarged = img.resize((sw, sh), Image.LANCZOS)
-    rotated  = enlarged.rotate(angle_deg, resample=Image.BICUBIC, expand=False)
-    lx = (sw - w) // 2
-    ty = (sh - h) // 2
+    # Rotar con expand=True: el canvas se agranda para que quepan las esquinas
+    rotated = img.rotate(angle_deg, resample=Image.BICUBIC, expand=True)
+    rw, rh  = rotated.size
+    # Crop centrado al tamaño original
+    lx = (rw - w) // 2
+    ty = (rh - h) // 2
     return rotated.crop((lx, ty, lx + w, ty + h))
 
 

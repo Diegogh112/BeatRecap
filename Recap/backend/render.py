@@ -101,22 +101,24 @@ class VideoSlot:
         self._h     = h
         self._frames: list = []
 
-        # Usamos un filtro de escala + crop que respeta el aspect-ratio (cover)
-        # y luego aplicamos el offset de encuadre.
-        # La fórmula del offset: el "extra" que hay tras escalar al mínimo que cubre w×h.
-        # Lo implementamos escalando a mayor tamaño y usando el filtro crop con offsets.
+        # Filtro: cover-fit al tamaño destino + conversión explícita a rgb24.
+        # format=rgb24 al final garantiza la conversión correcta del color space
+        # (resuelve videos Android/Xiaomi con mezcla inusual de color primaries
+        # que producen frames negros si se usa rawvideo sin conversión explícita).
         vf = (
-            f"scale='if(gt(a,{w}/{h}),{-2}*{h//2*2},{w})':'if(gt(a,{w}/{h}),{h},{-2}*{w//2*2})',"
-            f"crop={w}:{h}:'(iw-{w})*{cx}':'(ih-{h})*{cy}'"
+            f"scale={w}:{h}:force_original_aspect_ratio=increase,"
+            f"crop={w}:{h}:(iw-{w})*{cx}:(ih-{h})*{cy},"
+            f"format=rgb24"
         )
 
         cmd = [
             config.FFMPEG_BIN,
             "-ss", str(max(0.0, seek_sec)),
             "-i", str(path),
-            "-t", str(interval_sec + 2.0 / fps),   # margen de 2 frames
+            "-t", str(interval_sec + 2.0 / fps),
             "-vf", vf,
             "-r", str(fps),
+            "-threads", "0",        # usar todos los cores disponibles
             "-f", "rawvideo",
             "-pix_fmt", "rgb24",
             "-an",
@@ -314,9 +316,11 @@ def run_render(
         if preview:
             base_w = max(2, int(round(base_w * config.PREVIEW_SCALE)))
             base_h = max(2, int(round(base_h * config.PREVIEW_SCALE)))
-        w, h   = base_w, base_h
-        fps    = config.FPS
-        max_duration = duration
+        w, h = base_w, base_h
+
+        # Preview: menos FPS y duración recortada para acelerar mucho el render
+        fps          = config.PREVIEW_FPS if preview else config.FPS
+        max_duration = min(duration, config.PREVIEW_MAX_SECS) if preview else duration
 
         beats = sorted(float(b) for b in beats)
         beats = [b for b in beats if -1e-6 <= b <= duration + 1e-6]
@@ -432,8 +436,10 @@ def run_render(
             "-i", str(audio_path),
             "-c:v", "libx264", "-pix_fmt", "yuv420p",
             "-c:a", "aac", "-shortest", "-movflags", "+faststart",
-            str(out_path),
         ]
+        if preview and max_duration < duration:
+            cmd += ["-t", str(max_duration)]
+        cmd += [str(out_path)]
 
         total = total_frames(max_duration, fps)
         proc  = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)

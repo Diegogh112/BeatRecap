@@ -422,7 +422,7 @@ $("clear-images-btn").addEventListener("click", () => {
 // ---------------------------------------------------------------------------
 // Paso 3 — Imágenes y clips de video
 // ---------------------------------------------------------------------------
-const VIDEO_EXTS = new Set(["mp4", "mov", "webm"]);
+const VIDEO_EXTS = new Set(["mp4", "mov", "webm", "mkv", "avi"]);
 function isVideoFile(name) { return VIDEO_EXTS.has((name || "").split(".").pop().toLowerCase()); }
 
 ["intro-style","title-input","subtitle-input","color-input","font-select","transition-select","resolution-select","month-mode","photo-filter"]

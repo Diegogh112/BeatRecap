@@ -12,11 +12,11 @@ FPS = 30
 
 # --- Audio ---
 ALLOWED_AUDIO_EXT = {"mp3", "wav", "m4a"}
-MAX_AUDIO_DURATION = 60.0  # segundos
+MAX_AUDIO_DURATION = 120.0  # segundos
 
 # --- Imágenes y clips de video ---
 ALLOWED_IMAGE_EXT = {"jpg", "jpeg", "png", "webp"}
-ALLOWED_VIDEO_EXT = {"mp4", "mov", "webm"}   # clips para el carrusel (sin audio)
+ALLOWED_VIDEO_EXT = {"mp4", "mov", "webm", "mkv", "avi"}   # clips para el carrusel (sin audio)
 
 # --- Transiciones ---
 TRANSITIONS = ("cut", "flash", "zoom")
@@ -57,4 +57,6 @@ def _resolve_ffmpeg() -> str:
 FFMPEG_BIN = _resolve_ffmpeg()
 
 # --- Preview ---
-PREVIEW_SCALE = 0.5   # la vista previa usa 1/2 de resolución (suficiente para previsualizar)
+PREVIEW_SCALE       = 0.25   # 1/4 de resolución (270×480 en vertical)
+PREVIEW_FPS         = 15     # 15 fps en vez de 30
+PREVIEW_MAX_SECS    = 20.0   # máximo 20 s de duración en la preview
